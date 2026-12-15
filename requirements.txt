@@ -1,0 +1,8 @@
+requests>=2.32
+Pillow>=11
+torch>=2.6
+numpy>=1.26
+timm==1.0.29
+torchvision>=0.21
+safetensors>=0.5
+PyMuPDF>=1.26

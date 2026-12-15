@@ -1,0 +1,38 @@
+{
+  "records": [
+    {
+      "name": "Bombus johanseni",
+      "character": "面部毛色",
+      "context": "雌性",
+      "state": "全暗色",
+      "quote": "entirely dark in B. johanseni",
+      "source": "PMC7658183",
+      "locator": "P46"
+    },
+    {
+      "name": "Bombus lapponicus sylvicola",
+      "character": "面部毛色",
+      "context": "雌性",
+      "state": "以黄色为主",
+      "quote": "primarily yellow in B. lapponicus sylvicola",
+      "source": "PMC7658183",
+      "locator": "P46"
+    },
+    {
+      "name": "Bombus melanopygus",
+      "character": "面部毛色",
+      "context": "雌性",
+      "state": "明显混色",
+      "quote": "strongly intermixed in B. melanopygus",
+      "source": "PMC7658183",
+      "locator": "P46"
+    }
+  ],
+  "context": "雌性",
+  "observed": [
+    {
+      "character": "面部毛色",
+      "state": "全暗色"
+    }
+  ]
+}

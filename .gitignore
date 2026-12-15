@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.npy
+*.safetensors
+*.pt
+*.sqlite*
+*.part
+.venv/
+.env*
+*.log
+*.zip
