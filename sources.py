@@ -4,12 +4,15 @@ from urllib.parse import quote
 from bio import get,GB,UA,pick,parallel,resolve
 CHECKS={'spiders':'80dd9c94-241b-4d49-999f-c89de7648525','afrobees':'da38f103-4410-43d1-b716-ea6b1b92bbac','fauna_europaea':'90d9e8a6-0ce1-472d-b682-3451095dbc5a','belgian_lepidoptera':'848271aa-6a4f-4bae-a055-7081f3e70c4b','wcvp':'f382f0ce-323a-4091-bb9f-add557f3a9a2','col_china_2022':'3ee6fce9-9056-48f5-96fb-a2339bdb947e'}
 GROUPS={'general':['gbif','col','itis','inat','ncbi','uniprot','wikidata'],'insects':['gbif','col','inat','specimens','plazi','fauna_europaea','col_china_2022','epmc'],'plant':['gbif','col','ipni','wfo','wcvp','specimens'],'marine':['worms','obis','gbif','col','inat'],'fungi':['fungorum','gbif','col','ncbi','inat'],'literature':['epmc','pubmed','plazi','pmc'],'collections':['specimens','types','checklists']}
+from museums import DIRECT,direct
+GROUPS['museums']=list(DIRECT)+['specimens','types']
 SOURCES=sorted(set(sum(GROUPS.values(),[]))|set(CHECKS)|{'pbdb','globi'})
 def fetch(k,n,limit):
     esc=quote(n,safe='')
     def same(v):return str(v).casefold()==n.casefold()
     def exact(rows,field,fields,url):
         return [dict(**pick(x,fields),link=url(x)) for x in rows if x and same(x.get(field))][:limit]
+    if k in DIRECT:return direct(k,n,limit)
     if k=='gbif':return [resolve(n)]
     if k=='col':
         rows=get('https://api.checklistbank.org/dataset/3LR/nameusage/search',q=n,limit=12)['result']
@@ -72,7 +75,7 @@ def fetch(k,n,limit):
         rows=get(GB+'occurrence/search',scientificName=n,limit=20,**params)['results']
         out=[]
         for x in rows:
-            if not same(x.get('species')) or (k=='types' and not x.get('typeStatus')):continue
+            if not (same(x.get('species')) or same(x.get('genus'))) or (k=='types' and not x.get('typeStatus')):continue
             m=next((z for z in x.get('media',[]) if z.get('type')=='StillImage'),{})
             out.append(dict(**pick(x,'scientificName institutionCode collectionCode catalogNumber typeStatus identifiedBy country'),media=pick(m,'identifier creator license'),link='https://www.gbif.org/occurrence/'+str(x['key'])))
         return out[:limit]

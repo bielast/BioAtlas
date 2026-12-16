@@ -35,7 +35,9 @@ def embed(batch):
     f=encoder()(torch.stack(batch))
     return torch.nn.functional.normalize(f).cpu().numpy().astype('<f4')
 
-def gallery(action='status',manifest=None,image_path=None,group='',limit=5,offset=0,online=None,basis="PRESERVED_SPECIMEN"):
+def gallery(action='status',manifest=None,image_path=None,group='',limit=5,offset=0,online=None,basis="PRESERVED_SPECIMEN",per_taxon=5,_all_stats=False,dataset=""):
+    if dataset and (action not in ('status','search') or online):
+        raise ValueError('dataset restricts local status/search only')
     db=sqlite3.connect(ROOT/'library.sqlite',timeout=10)
     try:
         db.execute('CREATE TABLE IF NOT EXISTS specimens(sha TEXT PRIMARY KEY, path TEXT UNIQUE, name TEXT, meta TEXT, vector BLOB)')
@@ -75,42 +77,56 @@ def gallery(action='status',manifest=None,image_path=None,group='',limit=5,offse
             q=embed([x])[0]
             hits=[]
             for key,path,name,meta,v in db.execute('SELECT * FROM specimens WHERE sha<>?',(sha,)):
+                if dataset:continue
                 if group and not (name.casefold()+' ').startswith(group.strip().casefold()+' '):continue
                 if not Path(path).is_file():continue
                 hits.append(dict(name=name,path=path,cosine=round(float(q@np.frombuffer(v,dtype='<f4')),5),**json.loads(meta)))
             for key,meta,v in db.execute('SELECT sha,meta,vector FROM extensions WHERE sha<>?',(sha,)):
                 r=json.loads(meta)
-                if not eligible(r,group):continue
+                if (dataset and r.get('dataset')!=dataset) or not eligible(r,group):continue
                 score=float(q@np.frombuffer(v,dtype='<f4'))
                 if score<=.985:hits.append(dict(cosine=round(score,5),**r))
             rejected=[]
             if online:
-                hits,issues=compare_online(online,q,sha)
+                hits,issues=compare_online(online,q,sha,per_taxon)
             else:
                 refs,vectors=references()
                 with Image.open(image_path) as im:
                     fp=np.array(ImageOps.grayscale(im).resize((12,12)),dtype='f4').ravel()
                 for r,score in zip(refs,vectors@q):
-                    if not eligible(r,group):continue
-                    if r['sha']==sha or score>.985 or np.abs(np.frombuffer(bytes.fromhex(r['fingerprint']),dtype='u1')-fp).mean()<4:
+                    if (dataset and r.get('dataset')!=dataset) or not eligible(r,group):continue
+                    duplicate = r.get("fingerprint") and np.abs(np.frombuffer(bytes.fromhex(r['fingerprint']),dtype='u1')-fp).mean()<4
+                    if r['sha']==sha or score>.985 or duplicate:
                         rejected.append(r['source']);continue
                     hits.append(dict(cosine=round(float(score),5),**{k:v for k,v in r.items() if k not in ['sha','fingerprint']}))
             seen=set();unique=[]
             for h in sorted(hits,key=lambda x:-x['cosine']):
                 key=h.get('source') or h.get('link') or h.get('path')
-                if key not in seen and key not in rejected:
+                if key not in seen and key not in rejected and h["cosine"]<=.985:
                     seen.add(key);unique.append(h)
             hits=unique
-            info=dict(excluded_similar=rejected,online_issues=issues if online else [],matches=sorted(hits,key=lambda x:-x['cosine'])[:limit],compared=len(hits),note='同图已排除。仅为视觉近邻，不能跨类群定种。标签来自原始记录。')
+            from museums import local_preview
+            for hit in hits[:limit]:hit.update(local_preview(hit))
+            from review import summarize
+            summaries=summarize(hits,online or ())
+            info=dict(by_taxon=summaries if online or _all_stats else summaries[:limit],
+                      comparison_only=True,excluded_similar=rejected,online_issues=issues if online else [],matches=sorted(hits,key=lambda x:-x['cosine'])[:limit],compared=len(hits),note='已过滤疑似重复。by_taxon 按截断前的记录中位数排列，少于3条标记 sparse。不能用最高分或中位数定种。')
         elif action!='status':raise ValueError('Unknown action')
         n,s=db.execute('SELECT count(*),count(distinct name) FROM specimens').fetchone()
         refs,_=references()
-        subset=[x for x in refs if eligible(x,group)]
+        selected=[r for r in refs if r.get('dataset')==dataset] if dataset else refs
+        subset=[x for x in selected if eligible(x,group)]
         stats=dict(reference_images=len(subset),records=len(set(r['source'] for r in subset)),
                    species_labels=len(set(r['name'] for r in subset if r['rank']=='species')),
                    preserved=sum(r['basis']=='PRESERVED_SPECIMEN' for r in subset),
-                   observations=sum(r['basis']=='HUMAN_OBSERVATION' for r in subset))
+                   observations=sum(r['basis']=='HUMAN_OBSERVATION' for r in subset),literature=sum(r['basis']=='LITERATURE_FIGURE' for r in subset))
         if action=='status':
+            stats['datasets']=len({r['dataset'] for r in subset if r.get('dataset')})
+            stats['species_per_genus']={}
+            if group and ' ' not in group:
+                species=sorted({r['name'] for r in subset if r.get('rank')=='species' and
+                                r['name'].split()[0].casefold()==group.casefold()})
+                if species:stats['species_per_genus']=dict(count=len(species),examples=species[:20])
             from broad import coverage
             stats['model_label_counts']=coverage(group) if group else coverage()
             try:
@@ -119,6 +135,12 @@ def gallery(action='status',manifest=None,image_path=None,group='',limit=5,offse
                 stats['bioclip25_label_counts']={x:summary['groups'].get(x,0) for x in group.split(',')} if group else summary['counts']
             except (OSError,ValueError,KeyError):
                 stats['bioclip25_label_counts']=None
+            try:
+                import genus_index
+                stats['genus_index']=genus_index.status(group,selected)
+            except Exception as e:
+                stats['genus_index_error']=str(e)[:150]
+            stats['dataset_filter']=dataset or None
             stats['groups']=sorted({r['group'] for r in subset})
         return dict(indexed=n,labels=s,reference_library=stats,additional_indexed=db.execute('SELECT count(*) FROM extensions').fetchone()[0],**info)
     finally:db.close()
@@ -135,17 +157,17 @@ def thumbnail(key,url):
     sha,x=prepare(io.BytesIO(r.content))
     return sha,embed([x])[0]
 
-def compare_online(names,q,sha):
+def compare_online(names,q,sha,per_taxon=5):
     from bio import parallel
     import time
     started=time.monotonic()
     data,issues=parallel({n:lambda n=n:media_candidates(n) for n in names})
     seen={sha};hits=[];errors=list(issues.items());counts={}
     # GBIF requests one cache connection at a time.
-    for i in range(4):
+    for i in range(per_taxon*2):
         for n,rows in data.items():
             if not rows and not i:errors.append([n,'No matching specimens or field records'])
-            if i>=len(rows) or counts.get(n,0)>=2:continue
+            if i>=len(rows) or counts.get(n,0)>=per_taxon:continue
             r=rows[i]
             if time.monotonic()-started>36:
                 errors.append([n,'Time budget reached']);continue
@@ -160,11 +182,31 @@ def compare_online(names,q,sha):
 @lru_cache(1)
 def references():
     with np.load(ROOT/'references.npz',allow_pickle=False) as d:
-        return json.loads(d['meta'].tobytes()),d['vectors']
+        rows,vectors=json.loads(d['meta'].tobytes()),d['vectors']
+    for extra in (ROOT/'supplement.npz',ROOT/'museum12.npz',ROOT/'museum13.npz'):
+        if not extra.exists():continue
+        with np.load(extra,allow_pickle=False) as d:
+            rows.extend(json.loads(d['meta'].tobytes()))
+            vectors=np.concatenate([vectors,d['vectors']])
+    # Fill searchable ranks for older entries only when classification agrees.
+    try:
+        import genus_index
+        labels,groups,_=genus_index.catalog()
+        for row in rows:
+            if row.get('rank') not in ('species','genus') or row.get('phylum'):continue
+            ids=groups.get(row['name'].split()[0].casefold(),())
+            if len(ids)!=1:continue
+            tax=labels[ids[0]]
+            if not row.get('order') or row['order']!=tax['order']:continue
+            if row.get('family') and row['family']!=tax['family']:continue
+            row.update(phylum='Arthropoda',**{'class':tax['class']})
+    except (OSError,ValueError,KeyError):
+        pass
+    return rows,vectors
 
 def eligible(row,group):
     g=group.strip().casefold()
-    return not g or (row['name'].casefold()+' ').startswith(g+' ') or any((row.get(k) or '').casefold()==g for k in ('group','order','family'))
+    return not g or (row['name'].casefold()+' ').startswith(g+' ') or any((row.get(k) or '').casefold()==g for k in ('group','class','order','family','phylum'))
 
 def media_candidates(n):
     from bio import resolve,get,GB
@@ -185,7 +227,8 @@ def media_candidates(n):
         return rows
     a=query(basisOfRecord='PRESERVED_SPECIMEN')
     b=query(basisOfRecord='HUMAN_OBSERVATION')
-    return a[:1]+b[:1]+a[1:3]+b[1:3]
+    from itertools import zip_longest
+    return [x for pair in zip_longest(a,b) for x in pair if x]
 
 def expand(db,group,basis,limit,offset):
     import time,re

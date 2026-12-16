@@ -12,7 +12,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 REPO = 'bielast/BioAtlas'
-TAG = 'v' + (ROOT / 'VERSION').read_text().strip()
+# The model files are versioned independently of the application.
+TAG = 'v1.0.0'
 
 
 def digest(path):

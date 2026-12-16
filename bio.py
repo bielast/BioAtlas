@@ -6,7 +6,7 @@ import requests
 
 GB="https://api.gbif.org/v1/"
 cache={}
-UA="BioAtlasMCP/1.0 (local natural history assistant; https://github.com/modelcontextprotocol) requests"
+UA="BioAtlasMCP/1.3 (local natural history assistant; https://github.com/modelcontextprotocol) requests"
 def get(url,**params):
     key=(url,str(params))
     if key in cache and time.monotonic()-cache[key][0]<3600:
@@ -118,7 +118,7 @@ def wiki(q,lang):
     return [dict(title=x["title"],extract=x.get("extract",""),url=f"https://{lang}.wikipedia.org/?curid="+str(x["pageid"]))
         for x in sorted(raw.get("query",{}).get("pages",[]),key=lambda a:a["index"])]
 
-def identify(traits="",image_path="",candidates=(),country="",english_keywords="",limit=5):
+def identify(traits="",image_path="",candidates=(),country="",english_keywords="",limit=5,genus_group=""):
     if not (traits or image_path or candidates):raise ValueError("Provide traits, image_path or candidates")
     result={"warning":"仅为候选。优先查 ensemble 多视图排序、模型分歧和覆盖提示，不要将分数视为正确率。核对地理、虫态、鉴别特征和近似种，证据不足时停在属或科。"}
     names=list(candidates)
@@ -128,9 +128,10 @@ def identify(traits="",image_path="",candidates=(),country="",english_keywords="
         result["local_model"]=inat[:limit]
         try:
             from ensemble import rank_image
-            ranked=rank_image(image_path,max(10,limit),inat=inat)
+            ranked=rank_image(image_path,max(10,limit),inat=inat,genus_group=genus_group)
             result["ensemble"]=ranked
             names.extend(x["name"] for x in ranked["ranked"][:2])
+            names.extend(x["name"] for x in ranked["review_candidates"][:3])
         except Exception as e:
             result["ensemble_error"]=type(e).__name__+": "+str(e)[:150]
         try:
@@ -166,6 +167,8 @@ def identify(traits="",image_path="",candidates=(),country="",english_keywords="
     if english_keywords: searches["english"]=lambda:wiki(english_keywords,"en")
     pages,errors=parallel(searches)
     result.update(leads=pages,errors=errors)
+    from review import field_notes
+    result['field_notes']=field_notes(names+[traits,english_keywords])
     for group in sorted(pages.values(),key=lambda x:0 if x is pages.get("english") else 1):
         for p in group:
             text=p["extract"]

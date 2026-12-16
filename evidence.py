@@ -107,5 +107,8 @@ def matrix(records,observed=None,context=''):
             else:flag='mismatch'
             status[c]=flag
         table.append(dict(name=n,cells=dict(row),comparison=status,matches=list(status.values()).count('match'),mismatches=list(status.values()).count('mismatch')))
-    return dict(characters=characters,observed=obs,rows=table,distinguishing=discriminating,excluded=excluded,
-                note='按统一性状名和离散状态逐字比较。引文核验仅证明文字存在，不证明归属或解释。未引证状态仅供假设，差异和缺失不能直接定种。')
+    from review import pairwise
+    names=list(dict.fromkeys(r['name'].strip() for r in records))
+    pairs=pairwise(cells,obs,context,names[:12])
+    return dict(pairwise=pairs,pairwise_truncated=len(names)>12,characters=characters,observed=obs,rows=table,distinguishing=discriminating,excluded=excluded,
+                note='按统一性状名和离散状态逐字比较。引文核验仅证明文字存在，不证明归属或解释。未引证状态仅供假设，差异和缺失不能直接定种。pairwise 只比较前12个候选，要求明确相同 context、两方引文通过且状态单一。retain_both 为真时保留双方，为假也需核实鉴别价值。')

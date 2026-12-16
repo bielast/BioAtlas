@@ -26,7 +26,7 @@ def views(path):
         return torch.stack([norm(ToTensor()(v)) for v in crops])
 
 @torch.inference_mode()
-def search(x,big):
+def search(x,big,queries=None):
     if big:
         w,lines,offset,summary=huge()
     else:
@@ -34,6 +34,7 @@ def search(x,big):
         lines,offset,_,summary=labels()
     q=encode(x.to(w['proj']),w,32 if big else 24)
     q=torch.cat([F.normalize((q.float()*q.new_tensor([.36,.32,.14,.18])[:,None]).sum(0,keepdim=True)),q]).to(w['proj'])
+    if queries is not None:queries['B25' if big else 'B2']=q[0].clone()
     a=np.load(root/('huge.npy' if big else 'species.npy'),mmap_mode='c',allow_pickle=False)
     if a.shape!=(len(offset)-1,q.size(1)):raise ValueError('Invalid text matrix')
     sim=torch.cat([(torch.from_numpy(a[i:i+16384]).to(q)@q.T).float().cpu() for i in range(0,len(a),16384)])
@@ -46,7 +47,7 @@ def search(x,big):
         k,p,c,o,f,g,s=lines[offset[i]:offset[i+1]].decode().split('|')
         if not g or not s or not o or not f:continue
         score=float(sim[i,0])
-        result.append(dict(name=g+' '+s,order=o,family=f,genus=g,cosine=round(score,6),
+        result.append(dict(name=g+' '+s,phylum=p,order=o,family=f,genus=g,cosine=round(score,6),
                            gap=round(best-score,6),views=sum(i in z[:3] for z in crop),
                            genus_labels=summary['groups'].get(g,0)))
     return result
@@ -101,17 +102,53 @@ def fuse(lists,inat,near,limit):
                 margin=round(margin,4),protect=stable,flags=flags,
                 review='两模型且多视图一致时，除非能指出可见冲突特征，否则保留首选。分歧时比较备选，缺少证据只报告可靠上级。分数仅排序。')
 
-def rank_image(image_path,limit=25,inat=None,near=None):
+def rank_image(image_path,limit=25,inat=None,near=None,genus_group=""):
     if not 1<=limit<=200:raise ValueError('limit must be 1-200')
     if inat is None:inat=predict(image_path,10)
+    from review import review_queue,field_notes,summarize
     if near is None:
         from gallery import gallery
-        near=gallery('search',image_path=image_path,limit=5)['matches']
+        found=gallery('search',image_path=image_path,limit=5,_all_stats=True)
+        near=found['matches']
+        summaries=found['by_taxon']
+    else:
+        summaries=summarize(near)
     x=views(image_path)
-    lists={};issues={}
+    lists={};issues={};queries={}
     for key in ('B25','B2'):
-        try:lists[key]=search(x,key=='B25')
+        try:lists[key]=search(x,key=='B25',queries)
         except Exception as e:issues[key]=type(e).__name__+' '+str(e)[:120]
     result=fuse(lists,inat,near,limit)
+    from gallery import references
+    refs=references()[0]
+    coverage=[(huge()[3] if m=='B25' else labels()[3])['groups'] for m in lists]
+    stats={s['name']:s for s in summaries}
+    queue=review_queue(lists,result['ranked'],stats,refs,coverage)
+    if genus_group or any(v and v[0].get('phylum')=='Arthropoda' for v in lists.values()):
+        try:
+            import genus_index
+            scores={}
+            for model in lists:
+                try:scores[model]=genus_index.score(model,queries[model])
+                except Exception as exc:issues['genus_'+model]=str(exc)[:160]
+            supplemental=genus_index.rank(scores,genus_group,refs,min(10,limit))
+            result['genus_search']=supplemental
+            # The wider label space is kept separate from the species classifier.
+            for item in supplemental['uncovered'][:2]:
+                if item['name'] not in {row['name'] for row in queue}:
+                    queue.append(dict(**item,reason='新增属级文本向量命中，需形态核实'))
+        except Exception as exc:issues['genus_search']=str(exc)[:160]
+    if result.get('genus_search',{}).get('ranked'):
+        result['genus_search']['species_list_genus']=result['ranked'][0]['name'].split()[0]
+        if result['genus_search']['ranked'][0]['name']!=result['genus_search']['species_list_genus']:
+            result['flags'].append('属级检索与种级榜首所属属不同，须分别核实')
+    result['review_candidates']=queue
+    result['field_notes']=field_notes([x['name'] for x in result['ranked'][:5]+queue])
+    if result['ranked'][0]['genus_labels']<=1:
+        result['protect']=False
+    if any(x.get('rank')=='genus' for x in queue):
+        result['protect']=False
+        result['flags'].append('复核项含原始模型未覆盖的属')
+    result['review']='ranked 为原始视觉排序，review_candidates 为额外复核项，不能按分数排除未建模属。即使 protect 为真也需诊断证据。'
     result.update(issues=issues,inat=inat[:3],neighbors=[r.get('name') for r in near[:2]])
     return result

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-EXPECTED = {'rank_image','identify','lookup','gallery','databases','fulltext','matrix'}
+EXPECTED = {'rank_image','identify','lookup','gallery','museums','databases','fulltext','matrix'}
 
 
 def main():

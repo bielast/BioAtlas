@@ -2,3 +2,5 @@
 *.md text eol=lf
 *.jpg binary
 *.npz binary
+*.i8 binary
+arthropods/labels.json -text

@@ -1,10 +1,27 @@
 # BioAtlas
 
-**本地照片鉴定、学名核对与分类文献检索 · MCP 服务器**
+**1.3.0 · 本地照片鉴定、学名核对与分类文献检索 · MCP 服务器**
+
+[下载 1.3.0 源码](https://github.com/bielast/BioAtlas/releases/download/v1.3.0/BioAtlas-1.3.0-source.zip) · [下载配套标本图库](https://github.com/bielast/BioAtlas/releases/download/v1.3.0/BioAtlas-1.3-museum.zip) · [发行说明](https://github.com/bielast/BioAtlas/releases/tag/v1.3.0)
+
+## BioAtlas 1.3 馆藏补图
+
+本轮针对两套旧标签都未命中的 74,829 个属。原有 729 属有参考图，新增首次有图 2,747 属，累计 3,476 属，仍有 71,353 属缺图。保留 60 个测试属隔离。至少两个具名种有图的目标属从 5 增至 373，至少三个的有 135 属。物种按库中双名去重，未另行合并异名。
+
+新增 3,473 张缩略图和对应的 DINOv2 检索向量，涉及 2,856 属、2,402 个具名种。其余 1,071 条记录只鉴定到属。全库共 6,843 张参考图的向量。新增图片来自 [GBIF](https://www.gbif.org/) 汇聚的 67 份数据集，涉及 32 个发布单位。数据集数不能换算成博物馆数量。
+
+- 打开 museum13.html 浏览本轮图片。在源码包目录解压配套图库包，保持 museum13-images 与 server.py 同级，重启 MCP 服务。无缩略图时仍可使用向量检索。
+- museums 选择 catalog 查询发布单位、馆藏或机构代码，local 按 name 查看本地标本，live 传入 dataset 编号和 name 在线查询指定馆藏。gallery 的 status 和 search 可用 dataset 限定数据集。status 的 reference_library.genus_index 中，missing_both_without_image 表示仍缺图的目标属数，missing_both_multiple_species 表示有至少两个具名种配图的目标属数。
+- databases 选择 museums 组可直接查询 [NHM London](https://data.nhm.ac.uk/dataset/collection-specimens)、[Naturalis](https://api.biodiversitydata.nl/scratchpad/) 和 [ALA](https://docs.ala.org.au/) 并对照 GBIF 标本及模式记录。在线返回的馆藏记录可能没有可用照片。
+
+本轮按 GBIF 属键和上级分类核对馆藏，限定保存标本及可署名再利用的照片，按图像内容自动排除低质量、纯标签和近重复，优先不同物种。没有逐张人工复鉴，仍可能存在误标、局部图或混有标签的图片。缺图仅表示本地尚未收录，检索受数据授权、检索分页及图像可用性限制。模式信息沿用来源记录，不能单凭相似度确认物种。
+
+
+**1.2 属级检索**　识图时查看 genus_search。新索引为 132,876 个节肢动物属提供两套文本向量，按属检索，另附馆藏特征。升级请使用完整的本地源码包，在同一目录保留基础权重，重启 MCP 服务。详见[新版说明](使用说明.md)。
 
 BioAtlas connects Codex and DeepSeek Harness to local biodiversity models, specimen records and taxonomic literature. Image ranking runs locally. [English quick start](#english-quick-start)
 
-[下载 v1.0.0](https://github.com/bielast/BioAtlas/releases/tag/v1.0.0) · [使用指南](使用说明.md) · [模型与数据来源](NOTICE.md) · [测试方法](BENCHMARK.md)
+[旧版 v1.0.0](https://github.com/bielast/BioAtlas/releases/tag/v1.0.0) · [使用指南](使用说明.md) · [模型与数据来源](NOTICE.md) · [测试方法](BENCHMARK.md)
 
 用一张照片提出候选，再用标本和文献检查这些候选。BioAtlas 会同时保留模型分歧、近缘类群和需要复核的性状。只想检查学名、照片或论文时，可以直接从学名开始。
 
@@ -17,7 +34,7 @@ BioAtlas connects Codex and DeepSeek Harness to local biodiversity models, speci
 从发行页下载源码 ZIP 并解压，或使用 Git 获取指定版本。在 PowerShell 中进入项目目录后执行以下命令。
 
 ~~~powershell
-git clone --branch v1.0.0 https://github.com/bielast/BioAtlas.git
+git clone https://github.com/bielast/BioAtlas.git
 cd BioAtlas
 ~~~
 
@@ -30,7 +47,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe download_models.py --check
 ~~~
 
-下载脚本通过 HTTPS 从本项目的 GitHub Release 拉取 54 个分片，校验分片和合并文件的 SHA-256。无需 GitHub 登录或 API 密钥。中断后重跑相同命令，已验证的分片可复用。已有同名文件校验失败时默认停止，手动备份后可用 `--replace` 修复。
+下载脚本通过 HTTPS 从本项目的 [v1.0.0 模型发行页](https://github.com/bielast/BioAtlas/releases/tag/v1.0.0) 拉取 54 个分片，校验分片和合并文件的 SHA-256。无需 GitHub 登录或 API 密钥。中断后重跑相同命令，已验证的分片可复用。已有同名文件校验失败时默认停止，手动备份后可用 `--replace` 修复。
 
 ### 注册到宿主
 
@@ -80,6 +97,6 @@ py -3 -m venv .venv
 
 ## English quick start
 
-Use 64-bit Python 3.11+ on Windows. Clone this repository at tag `v1.0.0` or extract its source archive. In a virtual environment run `python -m pip install -r requirements.txt`, then `python download_models.py` and `python smoke_test.py --vision`. Run `python install.py codex` or `python install.py dsh` and restart your client. The Harness Web profile needs the DSH MCP client package.
+Use 64-bit Python 3.11+ on Windows. Extract the 1.3.0 source archive or use a checkout that contains arthropods/, museum12.npz, museum13.npz, collections13.json, museums.py and genus_index.py. In a virtual environment run `python -m pip install -r requirements.txt`, then `python download_models.py` and `python smoke_test.py --vision`. Run `python install.py codex` or `python install.py dsh` and restart your client. The Harness Web profile needs the DSH MCP client package.
 
 Use `rank_image` with an absolute image path for offline ranking. Other tools can query external services using scientific names and search terms. Scores are ranking signals. Check diagnostic traits and primary references before assigning a species. See [third-party notices](NOTICE.md).

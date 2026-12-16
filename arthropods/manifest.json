@@ -1,0 +1,66 @@
+{
+  "count": 132876,
+  "source": "https://doi.org/10.15468/39omei",
+  "taxonomy_sha256": "fde017e1315b4ae6fc1e1bae79f9cfd234b8ba40f6f4fb5ac031084a3b1763f0",
+  "models": {
+    "B2": [
+      {
+        "file": "b2-000000.i8",
+        "sha256": "f7de9a5f6b9d60384d539e594b6a3cfe76876347bf2f01596a3a8b50bc825d2f",
+        "size": 25165824
+      },
+      {
+        "file": "b2-032768.i8",
+        "sha256": "9bbbe127b0842033d87fa4390e98929c5e88a0d67149daa60d482d72772123b7",
+        "size": 25165824
+      },
+      {
+        "file": "b2-065536.i8",
+        "sha256": "15a12ec8918f2678341f04d2f632346d2016f044ab021bc7a3fb835d6e2963a4",
+        "size": 25165824
+      },
+      {
+        "file": "b2-098304.i8",
+        "sha256": "c06b0afc2ee9b1ccda8f912d0e148c54e89581b67744bbaae68f181f7e7be14a",
+        "size": 25165824
+      },
+      {
+        "file": "b2-131072.i8",
+        "sha256": "0bf43f08388d6c89de86034028586e4edbe2fb61d557e408f8cbf44eb42a57e6",
+        "size": 1385472
+      }
+    ],
+    "B25": [
+      {
+        "file": "b25-000000.i8",
+        "sha256": "de2c731a8377ac1992b26f46feef206ca5e0ad27374e8ca44672594eeb7bb95c",
+        "size": 33554432
+      },
+      {
+        "file": "b25-032768.i8",
+        "sha256": "90aefc3934618052e7f89594fad02ae9c474fdcf46178249ee171fd03f780027",
+        "size": 33554432
+      },
+      {
+        "file": "b25-065536.i8",
+        "sha256": "09c9795249311a402227b508ed5920d723aff924fb2c9a8e36f101d41d1bd8e3",
+        "size": 33554432
+      },
+      {
+        "file": "b25-098304.i8",
+        "sha256": "fcbfed575a60c5167fd7eb5291865ec324fbe86b43c8c20fe1ea1cb4bb6c3b67",
+        "size": 33554432
+      },
+      {
+        "file": "b25-131072.i8",
+        "sha256": "b81590dd02669efad6f94972ab9efdc60ba28333d2f9f86e674037055efcf341",
+        "size": 1847296
+      }
+    ]
+  },
+  "labels": {
+    "file": "labels.json",
+    "sha256": "ab5df07f1f120d66e566b3ba2e0dd30dc434055c4c29e0148f4f512d75e27387",
+    "size": 20715055
+  }
+}
